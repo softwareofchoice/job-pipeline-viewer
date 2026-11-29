@@ -33,14 +33,21 @@ The **Snapshot** picker shows any earlier day (`?dt=` in the URL). The
 Prerequisites: the pipeline's Stage 5c is running (curated Parquet in S3,
 Glue tables, Athena workgroup), Python 3.11+, and Node 20+.
 
-1. **AWS access.** In the pipeline repo, `terraform apply` creates the
-   read-only `jobpipe-viewer` IAM user (pipeline ADR-040). Then create its key
-   with your admin profile:
+1. **AWS access.** This repo's Terraform creates the read-only
+   `jobpipe-viewer` IAM user (ADR-004, ADR-006). It only looks up the
+   pipeline's bucket, Glue tables and Athena workgroup, so apply the
+   pipeline's stack first. Use your own admin profile, not the `.env` key:
 
    ```bash
-   aws iam create-access-key --user-name jobpipe-viewer
+   cp infra/terraform/backend.hcl.example infra/terraform/backend.hcl   # same values as the pipeline's
+   terraform -chdir=infra/terraform init -backend-config=backend.hcl
+   terraform -chdir=infra/terraform plan      # read it: creates 1 user, 1 policy, 1 attachment
+   terraform -chdir=infra/terraform apply
+   aws iam create-access-key --user-name "$(terraform -chdir=infra/terraform output -raw viewer_user)"
    cp .env.example .env        # paste the key into .env (git-ignored)
    ```
+
+   Commit the `infra/terraform/.terraform.lock.hcl` that `init` creates.
 
 2. **Install.**
 
@@ -77,4 +84,5 @@ web/src/api.ts              response types + fetch helpers
 web/src/filters.ts          list filtering and sorting (pure functions)
 web/src/pages/              Matches, Posting, Boards, Trends
 web/src/components/         charts (hand-written SVG) and shared UI
+infra/terraform/            the jobpipe-viewer IAM user (ADR-006)
 ```

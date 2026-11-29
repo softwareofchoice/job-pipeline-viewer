@@ -9,3 +9,8 @@ __pycache__/
 web/node_modules/
 web/dist/
 *.tsbuildinfo
+# terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+infra/terraform/backend.hcl

@@ -10,8 +10,9 @@ of a learning project: the owner wants to fully understand each part.
 - **Record every design decision in [docs/decisions.md](docs/decisions.md)**
   as a new ADR (next number, Context / Decision / Alternatives / Consequences,
   dated). Never rewrite an accepted ADR: add one that supersedes it. Move
-  items out of "Open questions" when they're decided. Infra changes go in the
-  pipeline repo's Terraform and its own ADR log.
+  items out of "Open questions" when they're decided. The viewer's infra lives
+  in `infra/terraform/` here (ADR-006); it only looks up the pipeline's
+  resources and never changes the job-listing-pipeline repo.
 - Never commit secrets. AWS keys live in the git-ignored `.env` (ADR-004);
   add new variable names, without values, to `.env.example`.
 - When a column changes, update `api/viewer_api/queries.py` and
@@ -26,4 +27,5 @@ npm --prefix web run dev      # localhost:5173, proxies /api to :8000
 npm --prefix web test
 npm --prefix web run build
 npm --prefix web run lint
+terraform -chdir=infra/terraform plan   # init: see README
 ```

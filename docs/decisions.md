@@ -132,22 +132,41 @@ right away with Refresh. Memory use is bounded by one day's results.
 
 ## ADR-004: A dedicated read-only IAM user, credentials in a git-ignored .env
 
-**Status:** Accepted, 2026-11-29. Infrastructure: pipeline ADR-040.
+**Status:** Accepted, 2026-11-29
 
-**Context.** The API needs AWS credentials to query Athena. The pipeline
-user can't query Athena, and your admin profile is far too broad for an app.
+**Context.** The API needs AWS credentials to query Athena. The pipeline's
+own IAM user can't query Athena (pipeline ADR-037), and your admin profile
+is far too broad for an app.
 
-**Decision.** The pipeline's Terraform defines `jobpipe-viewer`: Athena in
-the `jobpipe` workgroup only (so the 1 GB scan cap applies), read-only Glue,
-read `curated/`, read/write `athena-results/`. You create its access key by
-hand and put it in this repo's **`.env`**, which is git-ignored
-(`.env.example` lists the names). The API loads it with python-dotenv.
+**Decision.** A third identity, `jobpipe-viewer`, defined in this repo
+(ADR-006). It may:
 
-**Alternatives.** Your own profile; extending the pipeline user; an assumed
-role (see pipeline ADR-040).
+- start, poll, read and stop queries in the `jobpipe` **workgroup** only, so
+  the pipeline's 1 GB scan cap and enforced result location always apply;
+- **read** the Glue database and tables (no create, update or delete);
+- list and read `curated/`, and read/write `athena-results/` (Athena writes
+  each result CSV as the caller).
 
-**Consequences.** A leaked viewer key can read your curated tables and run
-capped queries, but can't change or delete anything.
+It has no access to `raw/`, nothing outside the bucket, and no delete. You
+create its access key by hand (`aws iam create-access-key`) so the secret
+never lands in Terraform state, and put it in this repo's **`.env`**, which
+is git-ignored (`.env.example` lists the names). The API loads it with
+python-dotenv.
+
+**Alternatives.**
+
+- *Your own AWS profile:* no infra, but a local web server would hold admin
+  rights.
+- *Extend the pipeline user:* one key fewer, but a long-lived write key would
+  gain query rights, and a leak from either app would expose both.
+- *An IAM role the viewer assumes:* short-lived credentials are better
+  practice, but you still need a base identity to assume it from. Worth it
+  once the viewer is hosted (e.g. a Lambda execution role).
+
+**Consequences.** Three identities with separate keys: you (Terraform,
+console), the pipeline (writes), and the viewer (reads). A leaked viewer key
+can read your curated tables and run capped queries, but can't change or
+delete anything.
 
 ---
 
@@ -185,6 +204,44 @@ numbers as text.
 
 **Consequences.** About 250 lines to maintain. New chart types mean new
 code. A library is worth adopting if charts multiply.
+
+---
+
+## ADR-006: The viewer's infrastructure lives in this repo, in its own Terraform stack
+
+**Status:** Accepted, 2026-11-29
+
+**Context.** The IAM user (ADR-004) needs Terraform. The bucket, Glue tables
+and Athena workgroup it reads belong to job-listing-pipeline's Terraform.
+The owner wants the viewer's work kept in this repo.
+
+**Decision.** `infra/terraform/` is a separate, small stack:
+
+- It **looks up** the pipeline's resources by name and never manages them:
+  `data.aws_s3_bucket` for the bucket, `data.aws_glue_catalog_table` for
+  `top_matches`, and a constructed ARN for the workgroup (the provider has no
+  workgroup data source). A missing bucket or table fails at `plan`.
+- It **creates** only `jobpipe-viewer`, its policy and the attachment.
+- State goes in the pipeline's existing state bucket under its own key,
+  `jobpipe/viewer.tfstate`, with S3-native locking. The two stacks never
+  share a state file.
+- Names default to the pipeline's conventions (`jobpipe-data-<account>-<region>`,
+  workgroup and database `jobpipe`) and can be overridden with variables.
+
+**Alternatives.**
+
+- *Add the user to the pipeline's Terraform:* one `apply` and direct
+  references instead of lookups, but viewer concerns would spread into the
+  pipeline repo.
+- *Pipeline exports outputs, viewer reads them with
+  `terraform_remote_state`:* exact values, but couples this stack to the
+  pipeline's state layout and needs read access to its state.
+- *A separate state bucket:* full isolation, but one more bootstrap for one
+  IAM user.
+
+**Consequences.** Apply order matters: the pipeline's stack first, then this
+one. Renaming a pipeline resource means updating a variable here. Destroying
+this stack removes only the viewer's user and policy.
 
 ---
 
