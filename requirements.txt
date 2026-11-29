@@ -1,0 +1,8 @@
+# API (FastAPI over Athena). Install: python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+fastapi==0.165.0
+uvicorn==0.55.0
+boto3==1.44.13
+python-dotenv==1.2.4
+# tests
+pytest==9.2.0
+httpx==0.29.0

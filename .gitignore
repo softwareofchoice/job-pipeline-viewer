@@ -1,0 +1,11 @@
+# secrets (ADR-005)
+.env
+# python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+# web
+web/node_modules/
+web/dist/
+*.tsbuildinfo
