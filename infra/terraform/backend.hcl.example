@@ -1,0 +1,4 @@
+# Copy to backend.hcl (git-ignored). Same values as the pipeline's
+# infra/terraform/main/backend.hcl: the state bucket its bootstrap stack made.
+bucket = "jobpipe-tfstate-<your-account-id>"
+region = "us-east-2"
